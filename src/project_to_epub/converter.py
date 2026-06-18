@@ -240,46 +240,47 @@ def convert_project_to_epub(
     project = Project(input_dir, settings)
     project.scan_files()
 
-    with typer.progressbar(
-        length=len(project.files),
-        label="Converting project to EPUB",
-        show_eta=True,
-        show_pos=True,
-    ) as progress:
+    with tempfile.TemporaryDirectory() as temp_dir:
+        temp_path = Path(temp_dir)
+        epub_dir = create_epub_workspace(temp_path, get_css_for_epub())
         formatter = create_highlight_formatter(settings.theme)
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-            epub_dir = create_epub_workspace(temp_path, get_css_for_epub())
+        with typer.progressbar(
+            length=len(project.files),
+            label="Converting project to EPUB",
+            show_eta=True,
+            show_pos=True,
+        ) as progress:
             html_files, toc_items, stats = render_project_files(
                 project,
                 epub_dir,
                 formatter,
                 progress,
             )
-            toc_items_for_display = select_toc_items_for_display(
-                toc_items,
-                settings.flat_toc,
-            )
-            toc_page = write_toc_documents(
-                epub_dir,
-                toc_items_for_display,
-                metadata.title or input_dir.name,
-                identifier,
-            )
-            write_content_opf(
-                epub_dir,
-                metadata,
-                identifier,
-                [toc_page] + html_files,
-            )
 
-            try:
-                write_epub_zip(temp_path, output_path)
-                logger.info(f"EPUB created successfully at {output_path}")
-            except Exception as e:
-                logger.error(f"Error creating EPUB file: {e}")
-                raise
+        toc_items_for_display = select_toc_items_for_display(
+            toc_items,
+            settings.flat_toc,
+        )
+        toc_page = write_toc_documents(
+            epub_dir,
+            toc_items_for_display,
+            metadata.title or input_dir.name,
+            identifier,
+        )
+        write_content_opf(
+            epub_dir,
+            metadata,
+            identifier,
+            [toc_page] + html_files,
+        )
+
+        try:
+            write_epub_zip(temp_path, output_path)
+            logger.info(f"EPUB created successfully at {output_path}")
+        except Exception as e:
+            logger.error(f"Error creating EPUB file: {e}")
+            raise
 
     return stats.summary(output_path)
 
